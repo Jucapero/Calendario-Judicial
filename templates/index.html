@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Calendario de Audiencias{% endblock %}
+
+{% block content %}
+<h2 class="text-center mb-4">📅 Calendario de Audiencias</h2>
+
+<div id="calendar"></div>
+
+<!-- Modal para crear/editar cita -->
+<div class="modal fade" id="modalCita" tabindex="-1" aria-labelledby="modalCitaLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title" id="modalCitaLabel">Nueva cita</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="formCita">
+          <input type="hidden" id="citaId">
+          <div class="mb-3">
+            <label class="form-label">Nombre</label>
+            <input type="text" id="nombre" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Fecha</label>
+            <input type="date" id="fecha" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Hora</label>
+            <input type="time" id="hora" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Descripción</label>
+            <textarea id="descripcion" class="form-control"></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger" id="eliminarCita" style="display:none;">Eliminar</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="guardarCita">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const calendarEl = document.getElementById('calendar');
+  const modal = new bootstrap.Modal(document.getElementById('modalCita'));
+  const form = document.getElementById('formCita');
+  const guardarBtn = document.getElementById('guardarCita');
+  const eliminarBtn = document.getElementById('eliminarCita');
+  const idInput = document.getElementById('citaId');
+  let selectedDate = null;
+
+  const calendar = new FullCalendar.Calendar(calendarEl, {
+    initialView: 'dayGridMonth',
+    locale: 'es',
+    selectable: true,
+    headerToolbar: {
+      left: 'prev,next today',
+      center: 'title',
+      right: 'dayGridMonth,timeGridWeek,timeGridDay'
+    },
+    events: '/api/citas',
+
+    // Crear nueva cita
+    dateClick: function(info) {
+      form.reset();
+      idInput.value = '';
+      selectedDate = info.dateStr;
+      document.getElementById('fecha').value = selectedDate;
+      document.getElementById('modalCitaLabel').innerText = "Nueva cita";
+      eliminarBtn.style.display = "none";
+      modal.show();
+    },
+
+    // Editar cita existente
+    eventClick: function(info) {
+      const event = info.event;
+      form.reset();
+      idInput.value = event.id;
+      document.getElementById('nombre').value = event.title.split(' (')[0];
+      document.getElementById('fecha').value = event.startStr.substring(0, 10);
+      document.getElementById('hora').value = event.startStr.substring(11, 16);
+      document.getElementById('descripcion').value = event.extendedProps.description || '';
+      document.getElementById('modalCitaLabel').innerText = "Editar cita";
+      eliminarBtn.style.display = "inline-block";
+      modal.show();
+    },
+
+    eventMouseEnter: function(info) {
+  const tooltip = document.createElement('div');
+  tooltip.className = 'fc-tooltip bg-dark text-white p-2 rounded';
+  tooltip.style.position = 'absolute';
+  tooltip.style.zIndex = 1000;
+  tooltip.style.fontSize = '0.85rem';
+  tooltip.innerHTML = info.event.extendedProps.description;
+  document.body.appendChild(tooltip);
+
+  function moveTooltip(e) {
+    tooltip.style.left = e.pageX + 10 + 'px';
+    tooltip.style.top = e.pageY + 10 + 'px';
+  }
+
+  document.addEventListener('mousemove', moveTooltip);
+
+  info.el.addEventListener('mouseleave', () => {
+    tooltip.remove();
+    document.removeEventListener('mousemove', moveTooltip);
+  });
+}
+  });
+
+  guardarBtn.addEventListener('click', function() {
+    const id = idInput.value;
+    const nuevaCita = {
+      nombre: document.getElementById('nombre').value,
+      fecha: document.getElementById('fecha').value,
+      hora: document.getElementById('hora').value,
+      descripcion: document.getElementById('descripcion').value
+    };
+
+    const url = id ? `/api/editar_cita/${id}` : '/api/nueva_cita';
+    const method = id ? 'PUT' : 'POST';
+
+    fetch(url, {
+      method: method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nuevaCita)
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        modal.hide();
+        form.reset();
+        calendar.refetchEvents();
+      }
+    });
+  });
+
+  eliminarBtn.addEventListener('click', function() {
+    const id = idInput.value;
+    if (confirm("¿Seguro que deseas eliminar esta cita?")) {
+      fetch(`/api/eliminar_cita/${id}`, { method: 'DELETE' })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'ok') {
+          modal.hide();
+          form.reset();
+          calendar.refetchEvents();
+        }
+      });
+    }
+  });
+
+  calendar.render();
+});
+</script>
+{% endblock %}
